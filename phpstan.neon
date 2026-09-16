@@ -1,0 +1,20 @@
+parameters:
+    level: 6
+    paths:
+        - src
+    ignoreErrors:
+        # Relations here point at models named in configuration, so their
+        # generic parameters cannot be stated in the package's signatures.
+        - identifier: missingType.generics
+        # The traits are consumed by host models; PHPStan analyses them there.
+        - identifier: trait.unused
+        # Namespaced package views (`tenant-access::…`) are registered at boot,
+        # which Larastan's view-string check cannot see.
+        - identifier: argument.type
+          message: '#view-string#'
+        # Larastan does not merge an interface's @property-read into a
+        # `Model&TenantOwner` intersection. The relations are declared on the
+        # contract, and the rows built from them are rendered in AccessTableTest.
+        - identifier: property.notFound
+          path: src/Filament/Livewire/TenantAccessTable.php
+          message: '#Model&Mmoollllee\\FilamentTenantAccess\\Contracts\\TenantOwner::\$(owner|users|tenantInvitations)#'

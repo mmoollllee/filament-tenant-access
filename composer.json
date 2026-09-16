@@ -1,0 +1,70 @@
+{
+    "name": "mmoollllee/filament-tenant-access",
+    "description": "Tenant membership and invitation management for Filament v5: a role contract, an invitation model with signed accept links, and two ready-made Filament tables — who has access to a tenant, and which tenants a user belongs to. Existing accounts can be assigned directly, without an invitation mail.",
+    "keywords": [
+        "laravel",
+        "filament",
+        "filamentphp",
+        "multi-tenant",
+        "tenancy",
+        "invitations",
+        "membership",
+        "roles",
+        "livewire"
+    ],
+    "homepage": "https://github.com/mmoollllee/filament-tenant-access",
+    "license": "MIT",
+    "authors": [
+        {
+            "name": "Moritz Graf",
+            "email": "info@moritz-graf.de",
+            "homepage": "https://moritz-graf.de"
+        }
+    ],
+    "require": {
+        "php": "^8.2",
+        "filament/filament": "^5.0",
+        "illuminate/contracts": "^11.28|^12.0|^13.0",
+        "illuminate/database": "^11.28|^12.0|^13.0",
+        "illuminate/support": "^11.28|^12.0|^13.0"
+    },
+    "require-dev": {
+        "larastan/larastan": "^3.0",
+        "laravel/pint": "^1.0",
+        "orchestra/testbench": "^9.0|^10.0",
+        "pestphp/pest": "^3.0|^4.0",
+        "pestphp/pest-plugin-laravel": "^3.0|^4.0",
+        "phpstan/extension-installer": "^1.4"
+    },
+    "autoload": {
+        "psr-4": {
+            "Mmoollllee\\FilamentTenantAccess\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Mmoollllee\\FilamentTenantAccess\\Tests\\": "tests/"
+        }
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "Mmoollllee\\FilamentTenantAccess\\TenantAccessServiceProvider"
+            ]
+        }
+    },
+    "scripts": {
+        "test": "pest",
+        "analyse": "phpstan analyse",
+        "format": "pint"
+    },
+    "config": {
+        "sort-packages": true,
+        "allow-plugins": {
+            "pestphp/pest-plugin": true,
+            "phpstan/extension-installer": true
+        }
+    },
+    "minimum-stability": "stable",
+    "prefer-stable": true
+}
