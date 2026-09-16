@@ -2,7 +2,7 @@
 
 All notable changes to `mmoollllee/filament-tenant-access` will be documented in this file.
 
-## Unreleased
+## 0.1.1 - 2026-09-16
 
 - Fixed: the access table showed the rows from before a change until the page
   was reloaded — a new role, a removed member or a withdrawn invitation.
