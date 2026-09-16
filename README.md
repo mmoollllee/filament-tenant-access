@@ -141,6 +141,16 @@ class ListMembers extends ListRecords
 Override `getTenantAccessRecordActions()` to group the row actions or add your
 own, and `canManageAccessMember()` to tighten who may be demoted or removed.
 
+Every change a table makes — invite, assign, change role, remove, resend,
+withdraw — dispatches the Livewire event `TenantAccess::ACCESS_CHANGED_EVENT`
+(`tenant-access-changed`). A component elsewhere on the page that lists the same
+people or tenants listens for it to render again:
+
+```php
+#[On('tenant-access-changed')]
+public function refreshAfterAccessChange(): void {}
+```
+
 ### 5. Where an accepted invitation lands
 
 ```php

@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Gate;
 use Livewire\Livewire;
 use Mmoollllee\FilamentTenantAccess\Filament\Livewire\TenantAccessTable;
 use Mmoollllee\FilamentTenantAccess\Filament\Livewire\UserTenantsTable;
+use Mmoollllee\FilamentTenantAccess\TenantAccess;
 use Mmoollllee\FilamentTenantAccess\Tests\Fixtures\Tenant;
 use Mmoollllee\FilamentTenantAccess\Tests\Fixtures\TestRole;
 use Mmoollllee\FilamentTenantAccess\Tests\Fixtures\User;
@@ -184,7 +185,9 @@ it('adds an existing account directly, with no invitation', function (): void {
             'user_ids' => [$existing->getKey()],
             'role' => TestRole::Viewer->value,
         ])
-        ->assertHasNoFormErrors();
+        ->assertHasNoFormErrors()
+        ->assertSee('Sven Schon')
+        ->assertDispatched(TenantAccess::ACCESS_CHANGED_EVENT);
 
     expect($this->tenant->fresh()->memberRole($existing))->toBe(TestRole::Viewer)
         // The point of the feature: access without a mail in anyone's inbox.
@@ -210,13 +213,23 @@ it('separates the tenants a user owns from the ones they joined', function (): v
         ->assertSee('Eigentümer');
 });
 
+/**
+ * The table shows a change in the response that made it. A row action resolves
+ * its record through the table's rows, and Filament keeps those rows for the
+ * rest of the request — so the rows from before the change used to be rendered
+ * again, and a new role, a removed member or a withdrawn invitation only
+ * showed after a reload.
+ */
 it('changes a member role from the access table', function (): void {
     allowEverything();
 
     Livewire::test(TenantAccessTable::class, ['tenant' => $this->tenant])
+        ->assertDontSee(TestRole::Admin->label())
         ->callAction(TestAction::make('changeRole')->table('member-'.$this->member->getKey()), [
             'role' => TestRole::Admin->value,
-        ]);
+        ])
+        ->assertSee(TestRole::Admin->label())
+        ->assertDispatched(TenantAccess::ACCESS_CHANGED_EVENT);
 
     expect($this->tenant->fresh()->memberRole($this->member))->toBe(TestRole::Admin);
 });
@@ -225,7 +238,10 @@ it('removes a member from the access table', function (): void {
     allowEverything();
 
     Livewire::test(TenantAccessTable::class, ['tenant' => $this->tenant])
-        ->callAction(TestAction::make('remove')->table('member-'.$this->member->getKey()));
+        ->assertSee('Mira Member')
+        ->callAction(TestAction::make('remove')->table('member-'.$this->member->getKey()))
+        ->assertDontSee('Mira Member')
+        ->assertDispatched(TenantAccess::ACCESS_CHANGED_EVENT);
 
     expect($this->tenant->fresh()->hasUser($this->member))->toBeFalse();
 });
@@ -236,9 +252,51 @@ it('withdraws an invitation from the access table', function (): void {
     $invitation = $this->tenant->tenantInvitations()->create(['email' => 'weg@example.test']);
 
     Livewire::test(TenantAccessTable::class, ['tenant' => $this->tenant])
-        ->callAction(TestAction::make('cancelInvitation')->table('invitation-'.$invitation->getKey()));
+        ->assertSee('weg@example.test')
+        ->callAction(TestAction::make('cancelInvitation')->table('invitation-'.$invitation->getKey()))
+        ->assertDontSee('weg@example.test')
+        ->assertDispatched(TenantAccess::ACCESS_CHANGED_EVENT);
 
     expect($this->tenant->tenantInvitations()->count())->toBe(0);
+});
+
+it('shows a new invitation and tells the page', function (): void {
+    allowEverything();
+
+    Livewire::test(TenantAccessTable::class, ['tenant' => $this->tenant])
+        ->callAction(TestAction::make('invite')->table(), [
+            'email' => 'neu@example.test',
+            'role' => TestRole::Viewer->value,
+        ])
+        ->assertSee('neu@example.test')
+        ->assertDispatched(TenantAccess::ACCESS_CHANGED_EVENT);
+});
+
+it('tells the page when a user joins, changes role in or leaves a tenant', function (): void {
+    allowEverything();
+
+    $other = Tenant::create(['name' => 'Globex']);
+
+    Livewire::test(UserTenantsTable::class, ['record' => $this->member])
+        ->callAction(TestAction::make('assign')->table(), [
+            'tenant_ids' => [$other->getKey()],
+            'role' => TestRole::Viewer->value,
+            'mode' => 'direct',
+        ])
+        ->assertSee('Globex')
+        ->assertDispatched(TenantAccess::ACCESS_CHANGED_EVENT);
+
+    Livewire::test(UserTenantsTable::class, ['record' => $this->member])
+        ->callAction(TestAction::make('changeRole')->table((string) $other->getKey()), [
+            'role' => TestRole::Admin->value,
+        ])
+        ->assertSee(TestRole::Admin->label())
+        ->assertDispatched(TenantAccess::ACCESS_CHANGED_EVENT);
+
+    Livewire::test(UserTenantsTable::class, ['record' => $this->member])
+        ->callAction(TestAction::make('remove')->table((string) $other->getKey()))
+        ->assertDontSee('Globex')
+        ->assertDispatched(TenantAccess::ACCESS_CHANGED_EVENT);
 });
 
 it('offers no role change or removal on the owner row', function (): void {

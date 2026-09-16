@@ -179,6 +179,7 @@ trait InteractsWithTenantAccessTable
                 }
 
                 app(TenantInvitations::class)->invite($tenant, $data['email'], $role, Filament::auth()->user());
+                $this->afterTenantAccessChanged();
 
                 Notification::make()
                     ->success()
@@ -234,6 +235,8 @@ trait InteractsWithTenantAccessTable
                     $tenant->addUser($user, $role);
                 }
 
+                $this->afterTenantAccessChanged();
+
                 Notification::make()
                     ->success()
                     ->title(TenantAccess::trans(
@@ -274,7 +277,7 @@ trait InteractsWithTenantAccessTable
                 }
 
                 $tenant->users()->updateExistingPivot($record['user_id'], ['role' => $role->key()]);
-                $tenant->unsetRelation('users');
+                $this->afterTenantAccessChanged();
 
                 Notification::make()
                     ->success()
@@ -306,6 +309,7 @@ trait InteractsWithTenantAccessTable
                 }
 
                 $tenant->removeUser($user);
+                $this->afterTenantAccessChanged();
 
                 Notification::make()
                     ->success()
@@ -336,6 +340,7 @@ trait InteractsWithTenantAccessTable
                 }
 
                 app(TenantInvitations::class)->resend($invitation, Filament::auth()->user());
+                $this->afterTenantAccessChanged();
 
                 Notification::make()
                     ->success()
@@ -361,13 +366,36 @@ trait InteractsWithTenantAccessTable
             ))
             ->action(function (array $record): void {
                 $this->findAccessInvitation($record)?->delete();
-                $this->getAccessTenant()?->unsetRelation('tenantInvitations');
+                $this->afterTenantAccessChanged();
 
                 Notification::make()
                     ->success()
                     ->title(TenantAccess::trans('access.cancel.done'))
                     ->send();
             });
+    }
+
+    /**
+     * Called after every change to the access list.
+     *
+     * Filament keeps the rows it resolved for a row action for the rest of the
+     * request, so the table would otherwise render the rows from before the
+     * change: a new role, a removed member or a withdrawn invitation showed
+     * only after a reload. The tenant's relations are dropped for the same
+     * reason. Other components on the page hear about it through
+     * {@see TenantAccess::ACCESS_CHANGED_EVENT}.
+     */
+    protected function afterTenantAccessChanged(): void
+    {
+        $tenant = $this->getAccessTenant();
+
+        $tenant?->unsetRelation('users');
+        $tenant?->unsetRelation('tenantInvitations');
+        $tenant?->unsetRelation('owner');
+
+        $this->cachedTableRecords = null;
+
+        $this->dispatch(TenantAccess::ACCESS_CHANGED_EVENT);
     }
 
     /** The authorization check every action carries, against the host's tenant policy. */

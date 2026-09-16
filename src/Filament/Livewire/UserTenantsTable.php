@@ -145,6 +145,7 @@ class UserTenantsTable extends TableComponent
                 }
 
                 $this->record->load(['ownedTenants', 'tenants']);
+                $this->dispatch(TenantAccess::ACCESS_CHANGED_EVENT);
 
                 $count = $tenants->count();
 
@@ -187,6 +188,7 @@ class UserTenantsTable extends TableComponent
             ->action(function (array $data, Model&TenantOwner $record): void {
                 $record->users()->updateExistingPivot($this->record->getKey(), ['role' => $data['role']]);
                 $this->record->load(['ownedTenants', 'tenants']);
+                $this->dispatch(TenantAccess::ACCESS_CHANGED_EVENT);
 
                 Notification::make()
                     ->success()
@@ -212,6 +214,7 @@ class UserTenantsTable extends TableComponent
             ->action(function (Model&TenantOwner $record): void {
                 $record->removeUser($this->record);
                 $this->record->load(['ownedTenants', 'tenants']);
+                $this->dispatch(TenantAccess::ACCESS_CHANGED_EVENT);
 
                 Notification::make()
                     ->success()

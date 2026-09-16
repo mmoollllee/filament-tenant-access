@@ -2,6 +2,14 @@
 
 All notable changes to `mmoollllee/filament-tenant-access` will be documented in this file.
 
+## Unreleased
+
+- Fixed: the access table showed the rows from before a change until the page
+  was reloaded — a new role, a removed member or a withdrawn invitation.
+- Every change a membership table makes dispatches the Livewire event
+  `TenantAccess::ACCESS_CHANGED_EVENT`, so other components on the page can
+  render again.
+
 ## 0.1.0 - 2026-09-16
 
 Initial release.

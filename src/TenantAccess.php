@@ -22,6 +22,13 @@ use Mmoollllee\FilamentTenantAccess\Mail\TenantInvitationMail;
 class TenantAccess
 {
     /**
+     * Livewire event dispatched after a membership table changed who has
+     * access — members, roles or invitations. Other components on the page
+     * that list the same people or tenants listen for it to render again.
+     */
+    public const ACCESS_CHANGED_EVENT = 'tenant-access-changed';
+
+    /**
      * Where a user goes once an invitation has been accepted. Receives the
      * invitation and the accepting user, returns a URL.
      */
