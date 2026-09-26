@@ -11,9 +11,12 @@ use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Support\Icons\Heroicon;
+use Filament\Tables\Columns\Column;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
@@ -76,7 +79,7 @@ trait InteractsWithTenantAccessTable
     }
 
     /**
-     * @return array<int, TextColumn>
+     * @return array<int, Column>
      */
     protected function getTenantAccessColumns(): array
     {
@@ -96,6 +99,9 @@ trait InteractsWithTenantAccessTable
                 ->label(TenantAccess::trans('fields.status'))
                 ->badge()
                 ->color(fn (array $record): string => $record['status_color']),
+            ...TenantAccess::membershipColumns(
+                fn (array $record, string $attribute): mixed => $record['membership'][$attribute] ?? null,
+            ),
         ];
     }
 
@@ -141,7 +147,7 @@ trait InteractsWithTenantAccessTable
     protected function makeInviteAction(): Action
     {
         return Action::make('invite')
-            ->authorize(fn (): bool => $this->allowsTenantAccess('inviteMembers'))
+            ->authorize(fn (): bool => $this->allowsTenantAccess('inviteMembers') && $this->acceptsNewMembers())
             ->label(TenantAccess::trans('access.invite.label'))
             ->icon(Heroicon::OutlinedEnvelope)
             ->color('primary')
@@ -163,6 +169,7 @@ trait InteractsWithTenantAccessTable
                         $this->warnAlreadyMember($state);
                     }),
                 MembershipFields::roleSelect(),
+                ...TenantAccess::membershipFields(),
             ])
             ->action(function (array $data): void {
                 $tenant = $this->getAccessTenant();
@@ -178,13 +185,21 @@ trait InteractsWithTenantAccessTable
                     return;
                 }
 
-                app(TenantInvitations::class)->invite($tenant, $data['email'], $role, Filament::auth()->user());
+                $invitation = app(TenantInvitations::class)->invite(
+                    $tenant,
+                    $data['email'],
+                    $role,
+                    Filament::auth()->user(),
+                    TenantAccess::membershipAttributesFrom($data),
+                );
                 $this->afterTenantAccessChanged();
+
+                $state = $invitation->isHeld() ? 'held' : 'sent';
 
                 Notification::make()
                     ->success()
-                    ->title(TenantAccess::trans('access.invite.sent_title'))
-                    ->body(TenantAccess::trans('access.invite.sent_body', ['email' => $data['email']]))
+                    ->title(TenantAccess::trans("access.invite.{$state}_title"))
+                    ->body(TenantAccess::trans("access.invite.{$state}_body", ['email' => $data['email']]))
                     ->send();
             });
     }
@@ -196,7 +211,7 @@ trait InteractsWithTenantAccessTable
     protected function makeAssignDirectlyAction(): Action
     {
         return Action::make('assignDirectly')
-            ->authorize(fn (): bool => $this->allowsTenantAccess('assignMembers'))
+            ->authorize(fn (): bool => $this->allowsTenantAccess('assignMembers') && $this->acceptsNewMembers())
             ->label(TenantAccess::trans('access.assign.label'))
             ->icon(Heroicon::OutlinedUserPlus)
             ->color('gray')
@@ -217,6 +232,7 @@ trait InteractsWithTenantAccessTable
                     ->getSearchResultsUsing(fn (string $search): array => $this->assignableUserOptions($search))
                     ->getOptionLabelsUsing(fn (array $values): array => $this->assignableUserOptions(ids: $values)),
                 MembershipFields::roleSelect(),
+                ...TenantAccess::membershipFields(),
             ])
             ->action(function (array $data): void {
                 $tenant = $this->getAccessTenant();
@@ -232,7 +248,7 @@ trait InteractsWithTenantAccessTable
                     ->get();
 
                 foreach ($users as $user) {
-                    $tenant->addUser($user, $role);
+                    $tenant->addUser($user, $role, TenantAccess::membershipAttributesFrom($data));
                 }
 
                 $this->afterTenantAccessChanged();
@@ -266,8 +282,9 @@ trait InteractsWithTenantAccessTable
                     useDefault: false,
                     describe: false,
                 ),
+                ...TenantAccess::membershipFields(),
             ])
-            ->fillForm(fn (array $record): array => ['role' => $record['role_value']])
+            ->fillForm(fn (array $record): array => [...($record['membership'] ?? []), 'role' => $record['role_value']])
             ->action(function (array $data, array $record): void {
                 $tenant = $this->getAccessTenant();
                 $role = TenantAccess::role($data['role'] ?? null);
@@ -276,7 +293,10 @@ trait InteractsWithTenantAccessTable
                     return;
                 }
 
-                $tenant->users()->updateExistingPivot($record['user_id'], ['role' => $role->key()]);
+                $tenant->users()->updateExistingPivot($record['user_id'], [
+                    ...TenantAccess::membershipAttributesFrom($data),
+                    'role' => $role->key(),
+                ]);
                 $this->afterTenantAccessChanged();
 
                 Notification::make()
@@ -324,7 +344,7 @@ trait InteractsWithTenantAccessTable
     protected function makeResendAction(): Action
     {
         return Action::make('resend')
-            ->authorize(fn (): bool => $this->allowsTenantAccess('inviteMembers'))
+            ->authorize(fn (): bool => $this->allowsTenantAccess('inviteMembers') && $this->acceptsNewMembers())
             ->visible(fn (array $record): bool => $record['type'] === 'invitation')
             ->label(TenantAccess::trans('access.resend.label'))
             ->icon(Heroicon::OutlinedPaperAirplane)
@@ -407,6 +427,16 @@ trait InteractsWithTenantAccessTable
         return $user !== null
             && $tenant !== null
             && Gate::forUser($user)->check($ability, $tenant);
+    }
+
+    /**
+     * Whether the tenant takes new members at all. One in the trash does not:
+     * no invitation or assignment goes out for it, while withdrawing an open
+     * invitation stays possible.
+     */
+    protected function acceptsNewMembers(): bool
+    {
+        return ! TenantAccess::isTrashed($this->getAccessTenant());
     }
 
     protected function warnAlreadyMember(string $email): void
@@ -495,13 +525,19 @@ trait InteractsWithTenantAccessTable
             return collect();
         }
 
-        $relations = ['users', 'tenantInvitations'];
+        $relations = [
+            // With the membership attributes, which the relation itself leaves out.
+            'users' => fn (BelongsToMany $query): BelongsToMany => TenantAccess::withMembershipAttributes($query),
+            'tenantInvitations',
+        ];
 
         if (TenantAccess::ownerColumn() !== null) {
             $relations[] = 'owner';
         }
 
-        $tenant->loadMissing($relations);
+        // load(), not loadMissing(): a `users` relation loaded elsewhere lacks
+        // the membership attributes.
+        $tenant->load($relations);
 
         $rows = collect();
 
@@ -544,6 +580,8 @@ trait InteractsWithTenantAccessTable
             'role_icon' => Heroicon::OutlinedKey,
             'status_label' => TenantAccess::trans('status.active'),
             'status_color' => 'success',
+            // The owner holds no membership, so no membership attributes either.
+            'membership' => [],
         ];
     }
 
@@ -552,7 +590,8 @@ trait InteractsWithTenantAccessTable
      */
     protected function memberAccessRow(Model $user): array
     {
-        $role = TenantAccess::role($user->getRelationValue('membership')?->role);
+        $membership = $user->getRelationValue('membership');
+        $role = TenantAccess::role($membership?->role);
 
         return [
             'id' => 'member-'.$user->getKey(),
@@ -566,6 +605,9 @@ trait InteractsWithTenantAccessTable
             'role_icon' => $role?->icon(),
             'status_label' => TenantAccess::trans('status.active'),
             'status_color' => 'success',
+            'membership' => $membership !== null
+                ? Arr::only($membership->getAttributes(), TenantAccess::membershipAttributes())
+                : [],
         ];
     }
 
@@ -576,6 +618,7 @@ trait InteractsWithTenantAccessTable
     {
         $role = $invitation->role();
         $expired = $invitation->isExpired();
+        $status = $invitation->accessStatus();
 
         return [
             'id' => 'invitation-'.$invitation->getKey(),
@@ -592,13 +635,15 @@ trait InteractsWithTenantAccessTable
             // read null as "never expires" — so the date only enters the label
             // when there is one.
             'status_label' => match (true) {
+                $status !== null => $status['label'],
                 $expired => TenantAccess::trans('status.invitation_expired'),
                 $invitation->expires_at === null => TenantAccess::trans('status.invited'),
                 default => TenantAccess::trans('status.invited_until', [
                     'date' => $invitation->expires_at->translatedFormat('d.m.Y'),
                 ]),
             },
-            'status_color' => $expired ? 'danger' : 'info',
+            'status_color' => $status['color'] ?? ($expired ? 'danger' : 'info'),
+            'membership' => Arr::only($invitation->getAttributes(), TenantAccess::membershipAttributes()),
         ];
     }
 }

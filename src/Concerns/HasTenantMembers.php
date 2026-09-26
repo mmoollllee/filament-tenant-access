@@ -34,7 +34,13 @@ trait HasTenantMembers
 
     public function users(): BelongsToMany
     {
-        return $this->belongsToMany(TenantAccess::userModel(), TenantAccess::pivotTable())
+        // Keys named rather than derived: derived from the class name, a
+        // tenant model called anything but `Tenant` — or a subclass of it —
+        // would look for a column the tables do not have.
+        return $this->belongsToMany(TenantAccess::userModel(), TenantAccess::pivotTable(), 'tenant_id', 'user_id')
+            // Only the role: every membership check loads this relation, so
+            // it must not depend on a further column (one a deploy adds, say).
+            // The tables load the membership attributes where they show them.
             ->withPivot('role')
             ->withTimestamps()
             ->as('membership');
@@ -42,7 +48,7 @@ trait HasTenantMembers
 
     public function tenantInvitations(): HasMany
     {
-        return $this->hasMany(TenantAccess::invitationModel());
+        return $this->hasMany(TenantAccess::invitationModel(), 'tenant_id');
     }
 
     /**
@@ -121,11 +127,19 @@ trait HasTenantMembers
      * Idempotent: an existing member has their role updated rather than
      * gaining a second pivot row, which is what both this and an accepted
      * invitation need. Mirror of {@see removeUser()}.
+     *
+     * `$attributes` are further pivot columns (`membership.attributes`). Only
+     * those given are written — a null counts as not given —, so re-adding a
+     * member keeps what they have, and a new member gets the column defaults.
+     *
+     * @param  array<string, mixed>  $attributes
      */
-    public function addUser(Model $user, TenantRole $role): void
+    public function addUser(Model $user, TenantRole $role, array $attributes = []): void
     {
+        $attributes = array_filter($attributes, fn (mixed $value): bool => $value !== null);
+
         $this->users()->syncWithoutDetaching([
-            $user->getKey() => ['role' => $role->key()],
+            $user->getKey() => [...$attributes, 'role' => $role->key()],
         ]);
 
         $this->unsetRelation('users');

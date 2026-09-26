@@ -7,10 +7,14 @@ namespace Mmoollllee\FilamentTenantAccess;
 use Closure;
 use Filament\Facades\Filament;
 use Filament\Panel;
+use Filament\Tables\Columns\Column;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Support\Arr;
 use Mmoollllee\FilamentTenantAccess\Contracts\TenantRole;
 use Mmoollllee\FilamentTenantAccess\Enums\DefaultTenantRole;
 use Mmoollllee\FilamentTenantAccess\Mail\TenantInvitationMail;
+use ReflectionMethod;
 
 /**
  * The one place the package asks the application "what are your models, your
@@ -48,6 +52,20 @@ class TenantAccess
     protected static ?Closure $tenantModelResolver = null;
 
     protected static ?Closure $userModelResolver = null;
+
+    /**
+     * Where a signed-out reader of an accept link goes to sign in or register.
+     * Receives the invitation and the account its address already has (null
+     * when there is none), returns `['login' => …, 'registration' => …]` —
+     * either key may be missing — or null for the auth panel's pages.
+     */
+    protected static ?Closure $authUrlResolver = null;
+
+    /** Form components for the membership attributes, see {@see membershipAttributes()}. */
+    protected static ?Closure $membershipFieldsResolver = null;
+
+    /** Table columns for the membership attributes, see {@see membershipColumns()}. */
+    protected static ?Closure $membershipColumnsResolver = null;
 
     public static function resolveTenantModelUsing(Closure $callback): void
     {
@@ -143,8 +161,15 @@ class TenantAccess
             return (string) (static::$tenantNameResolver)($tenant);
         }
 
-        if (method_exists($tenant, 'displayName')) {
-            return (string) $tenant->displayName();
+        // Only a public displayName() names the tenant: a model may well have a
+        // protected `displayName(): Attribute` accessor, which method_exists()
+        // sees too but nobody outside may call — the attribute below reads it.
+        if (method_exists($tenant, 'displayName') && (new ReflectionMethod($tenant, 'displayName'))->isPublic()) {
+            $name = $tenant->displayName();
+
+            if (is_string($name)) {
+                return $name;
+            }
         }
 
         return (string) ($tenant->getAttribute('display_name') ?: $tenant->getAttribute('name'));
@@ -265,6 +290,130 @@ class TenantAccess
         ], $replace));
     }
 
+    /**
+     * Columns a membership carries beside its role (`membership.attributes`) —
+     * a per-member switch, say. They live under the same name on the pivot and
+     * on the invitation, so an accepted invitation hands them over as it
+     * hands over the role.
+     *
+     * @return array<int, string>
+     */
+    public static function membershipAttributes(): array
+    {
+        return array_values((array) config('tenant-access.membership.attributes', []));
+    }
+
+    /**
+     * The membership attributes out of a form's data — only the configured
+     * ones, and only those the form actually filled.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    public static function membershipAttributesFrom(array $data): array
+    {
+        return array_filter(
+            Arr::only($data, static::membershipAttributes()),
+            fn (mixed $value): bool => $value !== null,
+        );
+    }
+
+    /**
+     * A membership relation with the membership attributes on its pivot. The
+     * relations themselves carry only the role — membership checks must not
+     * depend on further columns —, so a table loads them through this.
+     *
+     * @template TRelation of BelongsToMany
+     *
+     * @param  TRelation  $relation
+     * @return TRelation
+     */
+    public static function withMembershipAttributes(BelongsToMany $relation): BelongsToMany
+    {
+        $attributes = static::membershipAttributes();
+
+        return $attributes === [] ? $relation : $relation->withPivot($attributes);
+    }
+
+    /**
+     * Form components for the membership attributes, added to every dialog
+     * that hands out or changes a membership: invite, assign, change role.
+     */
+    public static function membershipFieldsUsing(Closure $callback): void
+    {
+        static::$membershipFieldsResolver = $callback;
+    }
+
+    /**
+     * Fresh components on every call: a Filament component belongs to the
+     * one schema it was added to.
+     *
+     * @return array<int, mixed>
+     */
+    public static function membershipFields(): array
+    {
+        return static::$membershipFieldsResolver !== null
+            ? array_values((array) (static::$membershipFieldsResolver)())
+            : [];
+    }
+
+    /**
+     * Table columns for the membership attributes. The callback receives
+     * `$valueOf(mixed $record, string $attribute): mixed`, which reads an
+     * attribute off a row of either table — null for an owner, who has no
+     * membership.
+     */
+    public static function membershipColumnsUsing(Closure $callback): void
+    {
+        static::$membershipColumnsResolver = $callback;
+    }
+
+    /**
+     * @param  Closure(mixed, string): mixed  $valueOf
+     * @return array<int, Column>
+     */
+    public static function membershipColumns(Closure $valueOf): array
+    {
+        return static::$membershipColumnsResolver !== null
+            ? array_values((array) (static::$membershipColumnsResolver)($valueOf))
+            : [];
+    }
+
+    public static function resolveAuthUrlsUsing(Closure $callback): void
+    {
+        static::$authUrlResolver = $callback;
+    }
+
+    /**
+     * The sign-in and registration pages for a signed-out reader of this
+     * invitation, if the application names its own.
+     *
+     * @return array{login?: string, registration?: string}|null
+     */
+    public static function authUrls(Model $invitation, ?Model $account): ?array
+    {
+        if (static::$authUrlResolver === null) {
+            return null;
+        }
+
+        $urls = (static::$authUrlResolver)($invitation, $account);
+
+        return is_array($urls) ? $urls : null;
+    }
+
+    /**
+     * Whether a tenant sits in the trash. Nobody joins such a tenant: no
+     * invitation or assignment goes out for it, and an older link reads as
+     * missing — its members could not reach it anyway.
+     */
+    public static function isTrashed(?Model $tenant): bool
+    {
+        // SoftDeletes is what provides trashed().
+        return $tenant !== null
+            && method_exists($tenant, 'trashed')
+            && $tenant->trashed();
+    }
+
     public static function redirectAcceptedUsing(Closure $callback): void
     {
         static::$acceptRedirect = $callback;
@@ -331,5 +480,8 @@ class TenantAccess
         static::$tenantNameResolver = null;
         static::$tenantModelResolver = null;
         static::$userModelResolver = null;
+        static::$authUrlResolver = null;
+        static::$membershipFieldsResolver = null;
+        static::$membershipColumnsResolver = null;
     }
 }

@@ -36,7 +36,10 @@ trait BelongsToTenants
 
     public function tenants(): BelongsToMany
     {
-        return $this->belongsToMany(TenantAccess::tenantModel(), TenantAccess::pivotTable())
+        return $this->belongsToMany(TenantAccess::tenantModel(), TenantAccess::pivotTable(), 'user_id', 'tenant_id')
+            // Only the role: every membership check loads this relation, so
+            // it must not depend on a further column (one a deploy adds, say).
+            // The tables load the membership attributes where they show them.
             ->withPivot('role')
             ->withTimestamps()
             ->as('membership');

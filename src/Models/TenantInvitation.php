@@ -7,11 +7,13 @@ namespace Mmoollllee\FilamentTenantAccess\Models;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
 use Mmoollllee\FilamentTenantAccess\Contracts\TenantOwner;
 use Mmoollllee\FilamentTenantAccess\Contracts\TenantRole;
+use Mmoollllee\FilamentTenantAccess\Support\TenantInvitations;
 use Mmoollllee\FilamentTenantAccess\TenantAccess;
 
 /**
@@ -48,6 +50,17 @@ class TenantInvitation extends Model
         'accepted_at',
         'invited_by_user_id',
     ];
+
+    /**
+     * The membership attributes belong to the invitation's data as much as
+     * the role does.
+     *
+     * @return array<int, string>
+     */
+    public function getFillable(): array
+    {
+        return [...$this->fillable, ...TenantAccess::membershipAttributes()];
+    }
 
     protected function casts(): array
     {
@@ -105,6 +118,43 @@ class TenantInvitation extends Model
     }
 
     /**
+     * The membership attributes this invitation hands over on acceptance —
+     * the configured columns it carries a value for.
+     *
+     * @return array<string, mixed>
+     */
+    public function membershipAttributes(): array
+    {
+        return array_filter(
+            Arr::only($this->getAttributes(), TenantAccess::membershipAttributes()),
+            fn (mixed $value): bool => $value !== null,
+        );
+    }
+
+    /**
+     * Stored but not mailed yet — an application that holds invitations back
+     * until a date or an approval says so here. A held invitation is not sent
+     * on invite ({@see TenantInvitations::shouldSend()}),
+     * and the tables say "created" rather than "sent".
+     */
+    public function isHeld(): bool
+    {
+        return false;
+    }
+
+    /**
+     * What the access list says about this invitation, when the application
+     * knows better than "invited until …" — an invitation it holds back until
+     * later, say. Null keeps the package's own label.
+     *
+     * @return array{label: string, color: string}|null
+     */
+    public function accessStatus(): ?array
+    {
+        return null;
+    }
+
+    /**
      * Attach the user with the invited role and close the invitation.
      *
      * Idempotent — the accept link stays in the recipient's inbox, so a second
@@ -121,7 +171,7 @@ class TenantInvitation extends Model
         // A tenant deleted since the mail went out leaves nothing to join; the
         // invitation is still closed, so the link cannot be retried forever.
         if ($role !== null && $this->tenant !== null) {
-            $this->tenant->addUser($user, $role);
+            $this->tenant->addUser($user, $role, $this->membershipAttributes());
         }
 
         $this->forceFill(['accepted_at' => Carbon::now()])->save();

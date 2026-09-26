@@ -2,6 +2,40 @@
 
 All notable changes to `mmoollllee/filament-tenant-access` will be documented in this file.
 
+## Unreleased
+
+- Added: membership attributes — columns a membership carries beside its role
+  (`membership.attributes`), with form fields and table columns registered
+  through `TenantAccess::membershipFieldsUsing()` / `membershipColumnsUsing()`.
+  An invitation stores them and hands them over on acceptance; `addUser()`
+  takes them as a third, optional argument and writes only what it is given.
+  The membership relations keep reading the role only; the tables load the
+  attributes through `TenantAccess::withMembershipAttributes()`.
+- Added: `TenantAccess::resolveAuthUrlsUsing()` names the login and
+  registration pages a signed-out reader is sent to. A registration page of the
+  application's own gets the token in the session only, never in its URL.
+- Added: `TenantInvitations` hooks for a bound subclass — `preparing()`,
+  `shouldSend()`, `mailFor()` — and a further `$attributes` argument on
+  `invite()`; `TenantInvitation::accessStatus()` for the access list's label.
+- Added: `TenantInvitation::isHeld()` for invitations an application stores now
+  and mails later. A held invitation is not sent on invite, the tables say it
+  was created rather than sent, and its link reads as missing until it goes
+  out.
+- Changed: nobody joins a tenant in the trash — no invitation, resend or
+  assignment for a soft-deleted tenant, its accept links answer 404, and
+  `PendingInvitation` finds nothing for it. Withdrawing stays possible.
+- Changed: an accepted invitation also flashes its welcome as `status`, for a
+  landing page that shows no Filament notifications.
+- Changed: the accept route's default throttle names a key of its own
+  (`throttle:30,1,tenant-access-accept`); unkeyed, every such limit of a
+  visitor counted on one counter.
+- Fixed: `TenantAccess::tenantName()` called a protected `displayName()` — an
+  Eloquent accessor — and failed; only a public one names the tenant now, and
+  the attribute reads the accessor.
+- Fixed: the membership and invitation relations name their keys (`tenant_id`,
+  `user_id`) instead of deriving them from the class name, which failed for a
+  tenant model not called `Tenant`, or a subclass of one.
+
 ## 0.1.1 - 2026-09-16
 
 - Fixed: the access table showed the rows from before a change until the page

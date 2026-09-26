@@ -56,6 +56,8 @@ return [
             'submit' => 'Send invitation',
             'sent_title' => 'Invitation sent',
             'sent_body' => ':email has been invited.',
+            'held_title' => 'Invitation created',
+            'held_body' => ':email will receive the invitation by e-mail later.',
             'already_title' => 'Already a member',
             'already_body' => ':email already has access — nothing was sent.',
         ],
@@ -115,6 +117,7 @@ return [
             'assigned_many' => ':count assignments created',
             'invited_one' => 'Invitation sent',
             'invited_many' => ':count invitations sent',
+            'held_note' => '(:count of them go out later)',
         ],
 
         'remove' => [

@@ -51,6 +51,23 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Membership attributes
+    |--------------------------------------------------------------------------
+    |
+    | Columns a membership carries beside its role, present under the same
+    | name on the pivot table and on the invitations table — a per-member
+    | switch, for instance. An invitation stores them and hands them over on
+    | acceptance. Register the form components and table columns for them
+    | with TenantAccess::membershipFieldsUsing() / membershipColumnsUsing().
+    |
+    */
+
+    'membership' => [
+        'attributes' => [],
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | User search
     |--------------------------------------------------------------------------
     |
@@ -108,9 +125,11 @@ return [
         | Middleware around the accept endpoint. A `signed` variant is not
         | optional — the token is the credential, and the signature is what
         | bounds its life. Use `signed:relative` when links are built on a host
-        | other than app.url. The throttle keeps tokens from being guessed.
+        | other than app.url. The throttle keeps tokens from being guessed; it
+        | names a key of its own, or every unkeyed limit of a visitor would
+        | count on one counter.
         */
-        'middleware' => ['web', 'signed', 'throttle:30,1'],
+        'middleware' => ['web', 'signed', 'throttle:30,1,tenant-access-accept'],
 
         /*
         | The mailable sent for an invitation. Swap it for a subclass of

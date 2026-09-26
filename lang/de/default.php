@@ -64,6 +64,8 @@ return [
             'submit' => 'Einladung senden',
             'sent_title' => 'Einladung verschickt',
             'sent_body' => ':email wurde eingeladen.',
+            'held_title' => 'Einladung angelegt',
+            'held_body' => ':email bekommt die Einladung später per E-Mail.',
             'already_title' => 'Bereits Mitglied',
             'already_body' => ':email hat bereits Zugriff — es wurde nichts verschickt.',
         ],
@@ -123,6 +125,7 @@ return [
             'assigned_many' => ':count Zuweisungen angelegt',
             'invited_one' => 'Einladung verschickt',
             'invited_many' => ':count Einladungen verschickt',
+            'held_note' => '(:count davon gehen erst später raus)',
         ],
 
         'remove' => [

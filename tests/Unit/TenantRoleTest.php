@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Mmoollllee\FilamentTenantAccess\Enums\DefaultTenantRole;
 use Mmoollllee\FilamentTenantAccess\TenantAccess;
+use Mmoollllee\FilamentTenantAccess\Tests\Fixtures\AccessorNamedTenant;
 use Mmoollllee\FilamentTenantAccess\Tests\Fixtures\BrandedTenant;
 use Mmoollllee\FilamentTenantAccess\Tests\Fixtures\LowercaseSuperadmin;
 use Mmoollllee\FilamentTenantAccess\Tests\Fixtures\Tenant;
@@ -87,6 +88,14 @@ it('names a tenant by displayName(), then display_name, then name', function ():
     expect(TenantAccess::tenantName($branded))->toBe('Marke Kunde')
         ->and(TenantAccess::tenantName($labelled))->toBe('Kunde GmbH')
         ->and(TenantAccess::tenantName($plain))->toBe('Kunde');
+});
+
+/**
+ * A display name kept as an Eloquent accessor is a protected `displayName()`
+ * method: method_exists() sees it, calling it from outside fails.
+ */
+it('reads a display name kept as an accessor through the attribute', function (): void {
+    expect(TenantAccess::tenantName(new AccessorNamedTenant(['name' => 'Kunde'])))->toBe('Anzeige Kunde');
 });
 
 /** PHP method names are case-insensitive — an application may spell it isSuperadmin(). */

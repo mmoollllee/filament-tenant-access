@@ -85,6 +85,8 @@ abstract class TestCase extends Orchestra
             $table->unsignedBigInteger('user_id')->nullable();
             $table->string('name');
             $table->timestamps();
+            // Read only by SoftDeletingTenant.
+            $table->softDeletes();
         });
 
         $schema->create('tenant_user', function (Blueprint $table): void {
@@ -92,6 +94,8 @@ abstract class TestCase extends Orchestra
             $table->unsignedBigInteger('tenant_id');
             $table->unsignedBigInteger('user_id');
             $table->string('role')->nullable();
+            // A membership attribute, used where `membership.attributes` names it.
+            $table->boolean('receives_digest')->default(true);
             $table->timestamps();
 
             $table->unique(['tenant_id', 'user_id']);
@@ -106,6 +110,7 @@ abstract class TestCase extends Orchestra
             $table->timestamp('expires_at')->nullable();
             $table->timestamp('accepted_at')->nullable();
             $table->unsignedBigInteger('invited_by_user_id')->nullable();
+            $table->boolean('receives_digest')->nullable();
             $table->timestamps();
 
             $table->unique(['tenant_id', 'email']);

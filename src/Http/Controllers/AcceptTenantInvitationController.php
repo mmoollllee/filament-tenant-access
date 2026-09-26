@@ -43,7 +43,11 @@ class AcceptTenantInvitationController extends Controller
             ->where('token', $token)
             ->first();
 
-        if ($invitation === null || $invitation->tenant === null) {
+        // Past the tenant's scopes — the reader is no member yet — but not past
+        // its trash: nobody joins a tenant nobody can reach.
+        // A held invitation has not gone out yet: to anybody holding its token
+        // anyway, it does not exist.
+        if ($invitation === null || $invitation->tenant === null || TenantAccess::isTrashed($invitation->tenant) || $invitation->isHeld()) {
             abort(404, TenantAccess::trans('accept.not_found'));
         }
 
@@ -76,22 +80,31 @@ class AcceptTenantInvitationController extends Controller
 
         $invitation->accept($user);
 
+        $welcome = TenantAccess::trans('accept.welcome_body', [
+            'name' => TenantAccess::tenantName($invitation->tenant),
+        ]);
+
         Notification::make()
             ->success()
             ->title(TenantAccess::trans('accept.welcome_title'))
-            ->body(TenantAccess::trans('accept.welcome_body', [
-                'name' => TenantAccess::tenantName($invitation->tenant),
-            ]))
+            ->body($welcome)
             ->send();
 
-        return $this->redirectAfterAccept($invitation, $user);
+        // Also as a plain `status` flash, for a landing page that is no panel
+        // and shows no Filament notifications.
+        return $this->redirectAfterAccept($invitation, $user)->with('status', $welcome);
     }
 
     /**
      * Signed out: the token has to survive the round trip through login or
      * registration. `url.intended` brings the reader straight back here after
-     * a login; registration additionally gets the token in the session and as
-     * a query parameter, because its form can repost on a validation error.
+     * a login; registration gets the token in the session.
+     *
+     * The pages are the auth panel's unless the application names its own
+     * ({@see TenantAccess::resolveAuthUrlsUsing()}). The panel's registration
+     * additionally gets the token as a query parameter, as it always did; a
+     * page of the application's own reads it from the session only, so the
+     * credential never sits in a URL, a log line or a referrer.
      */
     protected function sendToAuth(Request $request, TenantInvitation $invitation): RedirectResponse
     {
@@ -99,23 +112,30 @@ class AcceptTenantInvitationController extends Controller
 
         $panel = TenantAccess::authPanel();
 
-        $accountExists = TenantAccess::userModel()::query()
+        $account = TenantAccess::userModel()::query()
             ->whereRaw('LOWER(email) = ?', [mb_strtolower($invitation->email)])
-            ->exists();
+            ->first();
 
-        if ($accountExists) {
-            return redirect()->to($panel->getLoginUrl())
+        $custom = TenantAccess::authUrls($invitation, $account) ?? [];
+        $loginUrl = $custom['login'] ?? $panel->getLoginUrl();
+
+        if ($account !== null) {
+            return redirect()->to($loginUrl)
                 ->with('status', TenantAccess::trans('accept.please_sign_in'));
         }
 
-        $registerUrl = $panel->getRegistrationUrl();
+        $registerUrl = $custom['registration'] ?? $panel->getRegistrationUrl();
 
         if ($registerUrl === null) {
-            return redirect()->to($panel->getLoginUrl())
+            return redirect()->to($loginUrl)
                 ->with('status', TenantAccess::trans('accept.please_sign_in'));
         }
 
         session()->put(TenantInvitation::SESSION_TOKEN_KEY, $invitation->token);
+
+        if (isset($custom['registration'])) {
+            return redirect()->to($registerUrl);
+        }
 
         return redirect()->to(
             $registerUrl

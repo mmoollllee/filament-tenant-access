@@ -59,7 +59,7 @@ class TenantAccessServiceProvider extends ServiceProvider
             return;
         }
 
-        Route::middleware((array) config('tenant-access.invitations.middleware', ['web', 'signed', 'throttle:30,1']))
+        Route::middleware((array) config('tenant-access.invitations.middleware', ['web', 'signed', 'throttle:30,1,tenant-access-accept']))
             ->get(
                 (string) config('tenant-access.invitations.path', 'tenant-invitations/{token}/accept'),
                 AcceptTenantInvitationController::class,

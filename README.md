@@ -173,13 +173,93 @@ return redirect()->to($invitation
     : route('filament.app.tenant.registration'));
 ```
 
+### 6. Optional: more than a role per membership
+
+Columns a membership carries beside its role — a per-member switch, say — are
+listed once and then travel with the role. They must exist under the same name
+on the pivot table and on the invitations table:
+
+```php
+// config/tenant-access.php
+'membership' => ['attributes' => ['may_post']],
+```
+
+```php
+// A service provider's boot():
+TenantAccess::membershipFieldsUsing(fn (): array => [
+    Toggle::make('may_post')->label('May post')->default(true),
+]);
+
+TenantAccess::membershipColumnsUsing(fn (Closure $valueOf): array => [
+    IconColumn::make('may_post')
+        // null for an owner, who holds no membership.
+        ->state(fn (mixed $record): bool => (bool) ($valueOf($record, 'may_post') ?? true))
+        ->boolean(),
+]);
+```
+
+The fields appear in "invite", "assign" and "change role" of both tables; an
+invitation stores the values and hands them over on acceptance;
+`addUser($user, $role, ['may_post' => false])` writes them directly and leaves
+alone what it is not given.
+
+The membership relations (`users()`, `tenants()`) keep reading the role only:
+every membership check loads them, and none of those may fail because a newly
+added attribute column is not migrated yet. Where you need the values, load
+them: `TenantAccess::withMembershipAttributes($tenant->users())->get()`.
+
+### 7. Optional: your own sign-in pages
+
+A signed-out reader of an accept link goes to the auth panel's login (an account
+exists) or registration (none does). Name other pages per invitation:
+
+```php
+TenantAccess::resolveAuthUrlsUsing(fn (Model $invitation, ?Model $account): ?array => [
+    'login' => route('portal.login'),
+    'registration' => route('portal.register'),
+]);
+```
+
+Either key may be missing, and null keeps the panel's pages. A registration page
+of your own gets the token in the session only (`TenantInvitation::SESSION_TOKEN_KEY`),
+never in its URL.
+
+### 8. Optional: sending invitations your way
+
+`Support\TenantInvitations` is resolved from the container everywhere. Bind a
+subclass to hold mails back or pick another one per invitation:
+
+```php
+class InvitationSender extends TenantInvitations
+{
+    protected function preparing(TenantInvitation $invitation, bool $resending): void {}
+
+    protected function shouldSend(TenantInvitation $invitation, bool $resending): bool
+    {
+        return true; // false: stored, mailed later through dispatchInvitationMail()
+    }
+
+    protected function mailFor(TenantInvitation $invitation): Mailable
+    {
+        return new BrandedInvitationMail($invitation);
+    }
+}
+
+$this->app->bind(TenantInvitations::class, InvitationSender::class);
+```
+
+An invitation model subclass may override `isHeld()` — stored now, mailed
+later: the default `shouldSend()` then holds it back and the tables say
+"created" instead of "sent" — and `accessStatus()` to say something other than
+"invited until …" in the access list.
+
 ## Fitting an existing application
 
 | Situation | Setting |
 |---|---|
 | Tenants have members but no owner | `owner_column => null` |
 | Invitation links already sent under another path | `invitations.path => 'invitations/{token}'` |
-| Links built on a tenant's own domain | `invitations.middleware => ['web', 'signed:relative', 'throttle:30,1']`, and override `TenantInvitation::acceptUrl()` in a subclass |
+| Links built on a tenant's own domain | `invitations.middleware => ['web', 'signed:relative', 'throttle:30,1,tenant-access-accept']`, and override `TenantInvitation::acceptUrl()` in a subclass |
 | Branded mail | a subclass of `Mail\TenantInvitationMail` overriding `content()`, set as `invitations.mailable` |
 | No queue worker in production | `invitations.queue => false` — otherwise invitations are stored but never mailed |
 | Users stored as `firstname` / `lastname` | `users.search_columns`, `users.order_by` |
@@ -201,6 +281,8 @@ level only.
 - Every table action authorizes itself; none of them is reachable by name
   outside its table.
 - "Change role" and "remove" are never offered on the acting user's own row.
+- Nobody joins a tenant in the trash (a soft-deleted one): no invitation or
+  assignment goes out for it, and an older accept link answers 404.
 
 ## Terminology
 

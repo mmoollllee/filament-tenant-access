@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Mmoollllee\FilamentTenantAccess\Support;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Mail\Mailable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Mmoollllee\FilamentTenantAccess\Contracts\TenantRole;
@@ -17,6 +18,11 @@ use RuntimeException;
  *
  * Authorization happens BEFORE the call — the table actions check the policy —
  * so this class only builds the invitation and puts the mail on its way.
+ *
+ * Resolved from the container everywhere the package needs it, so an
+ * application binds a subclass to change how invitations go out: the
+ * {@see preparing()}, {@see shouldSend()} and {@see mailFor()} hooks cover
+ * holding a mail back and choosing another one.
  */
 class TenantInvitations
 {
@@ -26,10 +32,15 @@ class TenantInvitations
      * Re-using the row is what the (tenant, email) unique index requires, and
      * it is also the behaviour wanted: someone re-invited after leaving gets a
      * fresh token and expiry rather than a duplicate row in the access list.
+     *
+     * `$attributes` are further invitation columns — the membership attributes
+     * it hands over on acceptance, typically.
+     *
+     * @param  array<string, mixed>  $attributes
      */
-    public function invite(Model $tenant, string $email, TenantRole $role, ?Model $invitedBy = null): TenantInvitation
+    public function invite(Model $tenant, string $email, TenantRole $role, ?Model $invitedBy = null, array $attributes = []): TenantInvitation
     {
-        $invitation = DB::transaction(function () use ($tenant, $email, $role, $invitedBy): TenantInvitation {
+        $invitation = DB::transaction(function () use ($tenant, $email, $role, $invitedBy, $attributes): TenantInvitation {
             /** @var class-string<TenantInvitation> $model */
             $model = TenantAccess::invitationModel();
 
@@ -39,6 +50,7 @@ class TenantInvitations
             ]);
 
             $invitation->forceFill([
+                ...$attributes,
                 'role' => $role->key(),
                 'token' => $model::generateToken(),
                 'expires_at' => $model::defaultExpiry(),
@@ -46,12 +58,15 @@ class TenantInvitations
                 'invited_by_user_id' => $invitedBy?->getKey(),
             ]);
 
+            $this->preparing($invitation, resending: false);
             $this->store($invitation);
 
             return $invitation;
         });
 
-        $this->dispatchInvitationMail($invitation);
+        if ($this->shouldSend($invitation, resending: false)) {
+            $this->dispatchInvitationMail($invitation);
+        }
 
         return $invitation;
     }
@@ -67,10 +82,37 @@ class TenantInvitations
                 'invited_by_user_id' => $by?->getKey() ?? $invitation->getAttribute('invited_by_user_id'),
             ]);
 
+            $this->preparing($invitation, resending: true);
             $this->store($invitation);
         });
 
-        $this->dispatchInvitationMail($invitation);
+        if ($this->shouldSend($invitation, resending: true)) {
+            $this->dispatchInvitationMail($invitation);
+        }
+    }
+
+    /**
+     * Last changes before the invitation is stored — inside the transaction,
+     * after the package has filled token, expiry and role.
+     */
+    protected function preparing(TenantInvitation $invitation, bool $resending): void {}
+
+    /**
+     * Whether the mail goes out now: unless the invitation is held
+     * ({@see TenantInvitation::isHeld()}). An application holding invitations
+     * back sends them later through {@see dispatchInvitationMail()}.
+     */
+    protected function shouldSend(TenantInvitation $invitation, bool $resending): bool
+    {
+        return ! $invitation->isHeld();
+    }
+
+    /** The mail for this invitation: the configured mailable by default. */
+    protected function mailFor(TenantInvitation $invitation): Mailable
+    {
+        $mailable = TenantAccess::mailable();
+
+        return new $mailable($invitation);
     }
 
     /**
@@ -94,15 +136,14 @@ class TenantInvitations
      */
     protected function dispatchInvitationMail(TenantInvitation $invitation): void
     {
-        $mailable = TenantAccess::mailable();
         $pending = Mail::to($invitation->email);
 
         if (config('tenant-access.invitations.queue', true)) {
-            $pending->send(new $mailable($invitation));
+            $pending->send($this->mailFor($invitation));
 
             return;
         }
 
-        $pending->sendNow(new $mailable($invitation));
+        $pending->sendNow($this->mailFor($invitation));
     }
 }

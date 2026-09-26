@@ -46,6 +46,21 @@ similarly-named conventions.
 - **`canManageAccessMember()` only tightens.** Its default refuses the acting
   user's own row; an override adds conditions (a policy check, say), it does
   not remove that one.
+- **More than a role per membership is configuration, not a fork.** List the
+  columns in `membership.attributes` (same name on pivot and invitations),
+  register fields and columns with `membershipFieldsUsing()` /
+  `membershipColumnsUsing()`, and pass values to `addUser()`'s third argument.
+  The relations keep reading the role only — load the attributes with
+  `TenantAccess::withMembershipAttributes()` where they are needed, never by
+  widening `users()` / `tenants()`, which every membership check loads.
+- **Sign-in pages of the application's own go through
+  `TenantAccess::resolveAuthUrlsUsing()`**, not a copy of the accept
+  controller. Such a registration page reads the token from the session only.
+- **Change how invitations go out by binding a subclass of
+  `TenantInvitations`** (`preparing()`, `shouldSend()`, `mailFor()`); the
+  tables resolve it from the container.
+- **A tenant in the trash takes no new members** (`TenantAccess::isTrashed()`).
+  Code that loads a tenant past its scopes checks it before letting anybody in.
 - **Every user-facing string goes through `TenantAccess::trans()`** and into
   both `lang/de` and `lang/en`. `TranslationKeysTest` reads the keys out of the
   source, so a new string without translations fails the suite.

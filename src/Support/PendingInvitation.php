@@ -65,7 +65,8 @@ class PendingInvitation
             ->where('token', $token)
             ->first();
 
-        if ($invitation === null || ! $invitation->isPending() || $invitation->tenant === null) {
+        if ($invitation === null || ! $invitation->isPending() || $invitation->isHeld() || $invitation->tenant === null
+            || TenantAccess::isTrashed($invitation->tenant)) {
             return null;
         }
 
@@ -134,12 +135,17 @@ class PendingInvitation
         /** @var class-string<TenantInvitation> $model */
         $model = TenantAccess::invitationModel();
 
+        // The oldest invitation into a tenant that still exists and is not in
+        // the trash — never one nobody could reach.
         return $model::query()
             ->withoutGlobalScopes()
             ->with(['tenant' => fn ($query) => $query->withoutGlobalScopes()])
             ->whereRaw('LOWER(email) = ?', [mb_strtolower(trim($email))])
             ->pending()
             ->oldest('id')
-            ->first();
+            ->get()
+            ->first(fn (TenantInvitation $invitation): bool => $invitation->tenant !== null
+                && ! $invitation->isHeld()
+                && ! TenantAccess::isTrashed($invitation->tenant));
     }
 }

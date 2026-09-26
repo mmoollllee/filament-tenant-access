@@ -40,7 +40,8 @@ interface TenantOwner
 
     public function hasUserWithEmail(string $email): bool;
 
-    public function addUser(Model $user, TenantRole $role): void;
+    /** @param  array<string, mixed>  $attributes  further pivot columns, see `membership.attributes` */
+    public function addUser(Model $user, TenantRole $role, array $attributes = []): void;
 
     public function removeUser(Model $user): void;
 }
