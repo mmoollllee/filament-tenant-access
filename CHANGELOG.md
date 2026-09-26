@@ -2,7 +2,7 @@
 
 All notable changes to `mmoollllee/filament-tenant-access` will be documented in this file.
 
-## Unreleased
+## 0.1.2 - 2026-09-26
 
 - Added: membership attributes — columns a membership carries beside its role
   (`membership.attributes`), with form fields and table columns registered
