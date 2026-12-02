@@ -2,7 +2,7 @@
 
 All notable changes to `mmoollllee/filament-tenant-access` will be documented in this file.
 
-## Unreleased
+## 0.1.4 - 2026-12-02
 
 - Added: `MembershipFields::emailInput()`, the invited address with the rules
   every invite form needs — a valid address of at most 255 characters, without
