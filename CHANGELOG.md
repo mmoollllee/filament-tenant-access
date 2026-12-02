@@ -2,7 +2,7 @@
 
 All notable changes to `mmoollllee/filament-tenant-access` will be documented in this file.
 
-## Unreleased
+## 0.1.3 - 2026-12-02
 
 - Fixed: the invite form refuses an address with `<` or `>`. Laravel's `email`
   rule lets markup through in a quoted local part
