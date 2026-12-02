@@ -158,6 +158,10 @@ trait InteractsWithTenantAccessTable
                 TextInput::make('email')
                     ->label(TenantAccess::trans('fields.email'))
                     ->email()
+                    // No markup: a quoted local part carries it past the email
+                    // rule, and the address shows in notifications, where a link
+                    // stays a link, and becomes the account's on acceptance.
+                    ->notRegex('/[<>]/')
                     ->required()
                     ->maxLength(255)
                     ->live(onBlur: true)

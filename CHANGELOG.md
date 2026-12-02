@@ -2,6 +2,14 @@
 
 All notable changes to `mmoollllee/filament-tenant-access` will be documented in this file.
 
+## Unreleased
+
+- Fixed: the invite form refuses an address with `<` or `>`. Laravel's `email`
+  rule lets markup through in a quoted local part
+  (`"<a href=…>…</a>"@example.com`); the address shows in notifications, where
+  Filament keeps a link a link, and becomes the account's on acceptance.
+  Filament's own profile and registration refuse it the same way since 5.12.
+
 ## 0.1.2 - 2026-09-26
 
 - Added: membership attributes — columns a membership carries beside its role

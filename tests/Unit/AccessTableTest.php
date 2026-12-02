@@ -272,6 +272,19 @@ it('shows a new invitation and tells the page', function (): void {
         ->assertDispatched(TenantAccess::ACCESS_CHANGED_EVENT);
 });
 
+it('refuses an address with markup, which the email rule lets through quoted', function (): void {
+    allowEverything();
+
+    Livewire::test(TenantAccessTable::class, ['tenant' => $this->tenant])
+        ->callAction(TestAction::make('invite')->table(), [
+            'email' => '"<a href=https://evil.example/login>Sign in again</a>"@example.test',
+            'role' => TestRole::Viewer->value,
+        ])
+        ->assertHasActionErrors(['email' => 'not_regex']);
+
+    expect($this->tenant->tenantInvitations()->count())->toBe(0);
+});
+
 it('tells the page when a user joins, changes role in or leaves a tenant', function (): void {
     allowEverything();
 
