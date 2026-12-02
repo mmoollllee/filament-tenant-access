@@ -2,6 +2,14 @@
 
 All notable changes to `mmoollllee/filament-tenant-access` will be documented in this file.
 
+## Unreleased
+
+- Added: `MembershipFields::emailInput()`, the invited address with the rules
+  every invite form needs — a valid address of at most 255 characters, without
+  markup. The package's invite form takes it, and so can an application's own,
+  so the rules cannot drift apart between them; a live check on top stays with
+  the form.
+
 ## 0.1.3 - 2026-12-02
 
 - Fixed: the invite form refuses an address with `<` or `>`. Laravel's `email`

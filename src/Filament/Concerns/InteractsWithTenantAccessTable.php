@@ -8,7 +8,6 @@ use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\Select;
-use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\Column;
@@ -155,15 +154,7 @@ trait InteractsWithTenantAccessTable
             ->modalDescription(TenantAccess::trans('access.invite.description'))
             ->modalSubmitActionLabel(TenantAccess::trans('access.invite.submit'))
             ->schema([
-                TextInput::make('email')
-                    ->label(TenantAccess::trans('fields.email'))
-                    ->email()
-                    // No markup: a quoted local part carries it past the email
-                    // rule, and the address shows in notifications, where a link
-                    // stays a link, and becomes the account's on acceptance.
-                    ->notRegex('/[<>]/')
-                    ->required()
-                    ->maxLength(255)
+                MembershipFields::emailInput()
                     ->live(onBlur: true)
                     ->afterStateUpdated(function (?string $state): void {
                         if (blank($state) || ! $this->getAccessTenant()?->hasUserWithEmail($state)) {

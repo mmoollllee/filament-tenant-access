@@ -59,6 +59,10 @@ similarly-named conventions.
 - **Change how invitations go out by binding a subclass of
   `TenantInvitations`** (`preparing()`, `shouldSend()`, `mailFor()`); the
   tables resolve it from the container.
+- **An invite form of the application's own takes
+  `MembershipFields::emailInput()`** for the address — it carries the
+  package's rules (no markup among them). Add a live check on top; never retype
+  the field.
 - **A tenant in the trash takes no new members** (`TenantAccess::isTrashed()`).
   Code that loads a tenant past its scopes checks it before letting anybody in.
 - **Every user-facing string goes through `TenantAccess::trans()`** and into
