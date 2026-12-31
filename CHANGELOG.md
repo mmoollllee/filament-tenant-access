@@ -2,7 +2,7 @@
 
 All notable changes to `mmoollllee/filament-tenant-access` will be documented in this file.
 
-## Unreleased
+## 0.1.5 - 2026-12-31
 
 - Changed: `MembershipFields::roleSelect()` shows the default role as the
   placeholder of the empty field, with its description, instead of filling it
