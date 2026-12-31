@@ -61,6 +61,12 @@ enum AppTenantRole: string implements TenantRole
 Point `tenant-access.role` at it. Permission strings are `subject:verb`;
 `'*'`, `'document:*'` and `'*:view'` are all understood.
 
+`tenant-access.default_role` is the role a membership gets where nobody chooses
+one. The dialogs that invite or assign show it as the placeholder of the empty
+role field, never filled in, and store it like a chosen role: changing the
+default later changes nobody's rights. Without a default, or with one that the
+enum's `assignable()` leaves out, the dialogs ask for a role.
+
 ### 2. The model traits
 
 ```php

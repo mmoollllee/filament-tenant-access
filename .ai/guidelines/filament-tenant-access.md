@@ -63,6 +63,12 @@ similarly-named conventions.
   `MembershipFields::emailInput()`** for the address — it carries the
   package's rules (no markup among them). Add a live check on top; never retype
   the field.
+- **The default role is a placeholder, not a value filled in.**
+  `MembershipFields::roleSelect()` shows it in the empty field and hands it over
+  on submit, so the submitted `$data['role']` always holds a role. The state of
+  a dialog that is still open does not: code that reads it (a preview, say)
+  falls back to `TenantAccess::defaultRole()`. A form that changes an existing
+  membership passes `useDefault: false`: there the member's role applies.
 - **A tenant in the trash takes no new members** (`TenantAccess::isTrashed()`).
   Code that loads a tenant past its scopes checks it before letting anybody in.
 - **Every user-facing string goes through `TenantAccess::trans()`** and into

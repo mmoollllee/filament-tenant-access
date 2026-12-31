@@ -2,6 +2,21 @@
 
 All notable changes to `mmoollllee/filament-tenant-access` will be documented in this file.
 
+## Unreleased
+
+- Changed: `MembershipFields::roleSelect()` shows the default role as the
+  placeholder of the empty field, with its description, instead of filling it
+  in; a chosen role can be taken back. Left empty, the field hands over the
+  default role on submit, so `$data['role']` holds a role as before and the
+  membership stores it: a later change of `default_role` changes nobody's
+  rights. Without a default role, or with one `assignable()` leaves out, the
+  field asks for a role.
+- Upgrading: a form of the application's own that changes an existing
+  membership passes `useDefault: false` to `roleSelect()`, or an emptied field
+  stands for the default role there. Code that reads the role while a dialog is
+  still open (a preview, `$get('role')`) finds none in an empty field and falls
+  back to `TenantAccess::defaultRole()`.
+
 ## 0.1.4 - 2026-12-02
 
 - Added: `MembershipFields::emailInput()`, the invited address with the rules

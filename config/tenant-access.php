@@ -28,7 +28,9 @@ return [
     |
     | A string-backed enum implementing Contracts\TenantRole. The application
     | owns the permission strings — the package only ever asks a role whether
-    | it grants one. `default_role` pre-selects a value in every role select.
+    | it grants one. `default_role` is what a membership gets where nobody
+    | chooses a role: the placeholder of the empty role select, stored like a
+    | chosen one. Set to null, every dialog asks for a role.
     |
     */
 
