@@ -3,12 +3,14 @@
 declare(strict_types=1);
 
 use Illuminate\Auth\MustVerifyEmail;
+use Illuminate\Database\Eloquent\MissingAttributeException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Mail;
 use Mmoollllee\FilamentTenantAccess\Mail\TenantInvitationMail;
 use Mmoollllee\FilamentTenantAccess\Models\TenantInvitation;
 use Mmoollllee\FilamentTenantAccess\Support\PendingInvitation;
 use Mmoollllee\FilamentTenantAccess\Support\TenantInvitations;
+use Mmoollllee\FilamentTenantAccess\Tests\Fixtures\CastingInvitation;
 use Mmoollllee\FilamentTenantAccess\Tests\Fixtures\Tenant;
 use Mmoollllee\FilamentTenantAccess\Tests\Fixtures\TestRole;
 use Mmoollllee\FilamentTenantAccess\Tests\Fixtures\User;
@@ -101,6 +103,41 @@ it('falls back to the default role when the invited role no longer exists', func
 
     expect($tenant->fresh()->memberRole($user))->toBe(TestRole::Editor);
 });
+
+/**
+ * A role taken out of the enum leaves its value behind in open invitations. An application
+ * whose model casts the role would get an exception for it instead of "no role".
+ */
+it('has no role where the stored one no longer exists, also when the model casts it', function (): void {
+    config()->set('tenant-access.models.invitation', CastingInvitation::class);
+
+    $invitation = tenant()->tenantInvitations()->create(['email' => 'neu@example.test', 'role' => TestRole::Editor]);
+    expect($invitation->fresh()->role())->toBe(TestRole::Editor);
+
+    $invitation->newQuery()->toBase()->update(['role' => 'gone']);
+    expect($invitation->fresh()->role())->toBeNull();
+});
+
+it('has no role before one is given', function (): void {
+    expect((new TenantInvitation)->role())->toBeNull()
+        ->and(tenant()->tenantInvitations()->create(['email' => 'neu@example.test'])->role())->toBeNull();
+});
+
+/**
+ * accept() hands out the default role where an invitation has none. One that was only loaded
+ * without its role has one, and it may grant less.
+ */
+it('does not take an invitation loaded without its role for one without a role', function (string $model): void {
+    $tenant = tenant();
+    $user = User::create(['email' => 'neu@example.test']);
+    $tenant->tenantInvitations()->create(['email' => 'neu@example.test', 'role' => TestRole::Viewer->value]);
+
+    $invitation = $model::query()->select('id', 'tenant_id', 'email', 'accepted_at')->sole();
+
+    expect(fn () => $invitation->accept($user))->toThrow(MissingAttributeException::class)
+        ->and($tenant->fresh()->hasUser($user))->toBeFalse()
+        ->and($invitation->fresh()->isAccepted())->toBeFalse();
+})->with(['the package\'s model' => TenantInvitation::class, 'one that casts the role' => CastingInvitation::class]);
 
 it('separates pending, expired and accepted in its scopes', function (): void {
     $tenant = tenant();

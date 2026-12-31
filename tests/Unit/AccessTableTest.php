@@ -9,6 +9,7 @@ use Livewire\Livewire;
 use Mmoollllee\FilamentTenantAccess\Filament\Livewire\TenantAccessTable;
 use Mmoollllee\FilamentTenantAccess\Filament\Livewire\UserTenantsTable;
 use Mmoollllee\FilamentTenantAccess\TenantAccess;
+use Mmoollllee\FilamentTenantAccess\Tests\Fixtures\CastingInvitation;
 use Mmoollllee\FilamentTenantAccess\Tests\Fixtures\Tenant;
 use Mmoollllee\FilamentTenantAccess\Tests\Fixtures\TestRole;
 use Mmoollllee\FilamentTenantAccess\Tests\Fixtures\User;
@@ -72,6 +73,18 @@ it('renders a member whose stored role no longer exists', function (): void {
 
     Livewire::test(TenantAccessTable::class, ['tenant' => $this->tenant->fresh()])
         ->assertOk()
+        ->assertSee('Mira Member');
+});
+
+it('renders an invitation whose stored role no longer exists, also when the model casts it', function (): void {
+    config()->set('tenant-access.models.invitation', CastingInvitation::class);
+
+    $this->tenant->tenantInvitations()->create(['email' => 'eingeladen@example.test', 'role' => TestRole::Viewer])
+        ->newQuery()->toBase()->update(['role' => 'gone']);
+
+    Livewire::test(TenantAccessTable::class, ['tenant' => $this->tenant])
+        ->assertOk()
+        ->assertSee('eingeladen@example.test')
         ->assertSee('Mira Member');
 });
 

@@ -11,6 +11,11 @@ All notable changes to `mmoollllee/filament-tenant-access` will be documented in
   membership stores it: a later change of `default_role` changes nobody's
   rights. Without a default role, or with one `assignable()` leaves out, the
   field asks for a role.
+- Fixed: `TenantInvitation::role()` is null for a role that no longer exists also
+  where the application's model casts the column to its enum; the cast threw, and
+  one such invitation took the whole access list down. On an invitation loaded
+  without the column it throws a `MissingAttributeException` instead of calling
+  itself without end.
 - Upgrading: a form of the application's own that changes an existing
   membership passes `useDefault: false` to `roleSelect()`, or an emptied field
   stands for the default role there. Code that reads the role while a dialog is

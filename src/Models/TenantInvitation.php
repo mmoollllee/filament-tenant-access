@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Mmoollllee\FilamentTenantAccess\Models;
 
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\MissingAttributeException;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Arr;
@@ -96,10 +97,25 @@ class TenantInvitation extends Model
     /**
      * The invited role, resolved through the application's enum rather than a
      * cast: the enum class is configuration, so it is not known at compile time.
+     * Null where the stored value names no role (anymore).
+     *
+     * Read as it is stored, past the cast a subclass may have: a cast throws on
+     * a role taken out of the enum, and one such row would take the whole
+     * access list down.
+     *
+     * @throws MissingAttributeException for an invitation loaded without the
+     *                                   column: accept() would take it for one
+     *                                   without a role and hand out the default
      */
     public function role(): ?TenantRole
     {
-        return TenantAccess::role($this->getAttribute('role'));
+        $stored = $this->getAttributes();
+
+        if ($this->exists && ! $this->wasRecentlyCreated && ! array_key_exists('role', $stored)) {
+            throw new MissingAttributeException($this, 'role');
+        }
+
+        return TenantAccess::role($stored['role'] ?? null);
     }
 
     public function isAccepted(): bool
